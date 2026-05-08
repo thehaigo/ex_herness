@@ -1,7 +1,7 @@
 defmodule ExHarness.MixProject do
   use Mix.Project
 
-  @version "0.1.0"
+  @version "0.1.2"
   @source_url "https://github.com/thehaigo/ex_harness"
 
   def project do
@@ -11,11 +11,12 @@ defmodule ExHarness.MixProject do
       elixir: "~> 1.15",
       start_permanent: Mix.env() == :prod,
       deps: deps(),
+      aliases: aliases(),
+      dialyzer: dialyzer(),
       description: description(),
       package: package(),
       source_url: @source_url,
-      docs: docs(),
-      cli: cli()
+      docs: docs()
     ]
   end
 
@@ -28,9 +29,37 @@ defmodule ExHarness.MixProject do
   defp deps do
     [
       {:igniter, "~> 0.6", optional: true},
-      {:reach, "~> 1.2"},
+      {:reach, "~> 2.2"},
+      {:makeup_js, "~> 0.1", only: [:dev, :test]},
       {:jason, "~> 1.4"},
-      {:ex_doc, "~> 0.34", only: :dev, runtime: false}
+      {:ex_doc, "~> 0.34", only: :dev, runtime: false},
+      {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
+      {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
+      {:ex_dna, "~> 1.3", only: [:dev, :test], runtime: false},
+      {:ex_slop, "~> 0.2", only: [:dev, :test], runtime: false}
+    ]
+  end
+
+  defp aliases do
+    [
+      precommit: [
+        "compile --warnings-as-errors",
+        "deps.unlock --unused",
+        "format",
+        "credo --strict",
+        "ex_dna",
+        "dialyzer --format short",
+        "test"
+      ]
+    ]
+  end
+
+  defp dialyzer do
+    [
+      plt_local_path: "priv/plts/dialyzer.plt",
+      plt_core_path: "priv/plts/dialyzer-core.plt",
+      plt_add_apps: [:ex_unit, :mix, :igniter],
+      flags: [:error_handling, :unknown, :no_opaque]
     ]
   end
 
@@ -57,7 +86,7 @@ defmodule ExHarness.MixProject do
     ]
   end
 
-  defp cli do
-    [preferred_envs: [docs: :dev]]
+  def cli do
+    [preferred_envs: [docs: :dev, precommit: :test]]
   end
 end
