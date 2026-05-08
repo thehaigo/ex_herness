@@ -10,19 +10,23 @@ defmodule Mix.Tasks.Harness.Install do
   ## Examples
 
       mix harness.install
-      mix harness.install --skip makeup,makeup_elixir
+      mix harness.install --skip makeup,makeup_elixir,makeup_js
 
   ## Options
 
     * `--skip LIST` — comma-separated dep names to skip
       (e.g. `credo`, `dialyxir`, `ex_dna`, `ex_slop`, `boundary`,
-      `reach`, `makeup`, `makeup_elixir`)
+      `reach`, `makeup`, `makeup_elixir`, `makeup_js`)
 
   Re-running this task is idempotent: deps already declared are left
   untouched, and the precommit alias only gains missing entries.
   """
 
   use Igniter.Mix.Task
+
+  alias Igniter.Project.Deps, as: ProjectDeps
+  alias Igniter.Project.MixProject
+  alias Igniter.Project.TaskAliases
 
   @example "mix harness.install"
 
@@ -32,9 +36,10 @@ defmodule Mix.Tasks.Harness.Install do
     {:ex_dna, "~> 1.3", only: [:dev, :test], runtime: false},
     {:ex_slop, "~> 0.2", only: [:dev, :test], runtime: false},
     {:boundary, "~> 0.10", runtime: false},
-    {:reach, "~> 1.2"},
+    {:reach, "~> 2.2"},
     {:makeup, "~> 1.0", only: [:dev, :test]},
-    {:makeup_elixir, "~> 1.0", only: [:dev, :test]}
+    {:makeup_elixir, "~> 1.0", only: [:dev, :test]},
+    {:makeup_js, "~> 0.1", only: [:dev, :test]}
   ]
 
   @impl Igniter.Mix.Task
@@ -79,7 +84,7 @@ defmodule Mix.Tasks.Harness.Install do
       if MapSet.member?(skip, name) do
         acc
       else
-        Igniter.Project.Deps.add_dep(acc, dep, on_exists: :skip)
+        ProjectDeps.add_dep(acc, dep, on_exists: :skip)
       end
     end)
   end
@@ -92,25 +97,31 @@ defmodule Mix.Tasks.Harness.Install do
     if MapSet.member?(skip, "boundary") do
       igniter
     else
-      Igniter.Project.MixProject.update(igniter, :project, [:compilers], fn
-        nil ->
-          {:ok, {:code, quote(do: Mix.compilers() ++ [:boundary])}}
+      MixProject.update(igniter, :project, [:compilers], &update_compilers/1)
+    end
+  end
 
-        zipper ->
-          if has_atom?(zipper.node, :boundary) do
-            {:ok, zipper}
-          else
-            case Igniter.Code.List.prepend_new_to_list(zipper, :boundary) do
-              {:ok, z} ->
-                {:ok, z}
+  defp update_compilers(nil) do
+    {:ok, {:code, quote(do: Mix.compilers() ++ [:boundary])}}
+  end
 
-              :error ->
-                {:warning,
-                 "Could not auto-add `:boundary` to `compilers:` " <>
-                   "(unsupported expression). Add `:boundary` manually."}
-            end
-          end
-      end)
+  defp update_compilers(zipper) do
+    if has_atom?(zipper.node, :boundary) do
+      {:ok, zipper}
+    else
+      prepend_boundary(zipper)
+    end
+  end
+
+  defp prepend_boundary(zipper) do
+    case Igniter.Code.List.prepend_new_to_list(zipper, :boundary) do
+      {:ok, z} ->
+        {:ok, z}
+
+      :error ->
+        {:warning,
+         "Could not auto-add `:boundary` to `compilers:` " <>
+           "(unsupported expression). Add `:boundary` manually."}
     end
   end
 
@@ -136,21 +147,21 @@ defmodule Mix.Tasks.Harness.Install do
     if MapSet.member?(skip, "dialyxir") do
       igniter
     else
-      config = @dialyzer_config
+      MixProject.update(igniter, :project, [:dialyzer], &update_dialyzer/1)
+    end
+  end
 
-      Igniter.Project.MixProject.update(igniter, :project, [:dialyzer], fn
-        nil ->
-          {:ok, {:code, Macro.escape(config)}}
+  defp update_dialyzer(nil) do
+    {:ok, {:code, Macro.escape(@dialyzer_config)}}
+  end
 
-        zipper ->
-          if ours?(zipper.node) do
-            {:ok, zipper}
-          else
-            {:warning,
-             "Existing `:dialyzer` config detected in mix.exs — leaving it untouched. " <>
-               "Recommended ex_harness defaults: #{inspect(config)}"}
-          end
-      end)
+  defp update_dialyzer(zipper) do
+    if ours?(zipper.node) do
+      {:ok, zipper}
+    else
+      {:warning,
+       "Existing `:dialyzer` config detected in mix.exs — leaving it untouched. " <>
+         "Recommended ex_harness defaults: #{inspect(@dialyzer_config)}"}
     end
   end
 
@@ -173,8 +184,8 @@ defmodule Mix.Tasks.Harness.Install do
         ["test"]
 
     igniter
-    |> Igniter.Project.TaskAliases.add_alias(:precommit, cmds, if_exists: :append)
-    |> Igniter.Project.MixProject.update(:cli, [:preferred_envs, :precommit], fn _ ->
+    |> TaskAliases.add_alias(:precommit, cmds, if_exists: :append)
+    |> MixProject.update(:cli, [:preferred_envs, :precommit], fn _ ->
       {:ok, {:code, :test}}
     end)
   end
@@ -221,9 +232,42 @@ defmodule Mix.Tasks.Harness.Install do
     end
   end
 
-  defp credo_plugins_literal(skip) do
-    entries = skip_filter(skip, "ex_slop", ["{ExSlop, []}"])
-    "[" <> Enum.join(entries, ", ") <> "]"
+  @ex_slop_checks ~w(
+    ExSlop.Check.Readability.BoilerplateDocParams
+    ExSlop.Check.Readability.DocFalseOnPublicFunction
+    ExSlop.Check.Readability.NarratorComment
+    ExSlop.Check.Readability.NarratorDoc
+    ExSlop.Check.Readability.ObviousComment
+    ExSlop.Check.Readability.StepComment
+    ExSlop.Check.Refactor.CaseTrueFalse
+    ExSlop.Check.Refactor.FilterNil
+    ExSlop.Check.Refactor.IdentityMap
+    ExSlop.Check.Refactor.IdentityPassthrough
+    ExSlop.Check.Refactor.MapIntoLiteral
+    ExSlop.Check.Refactor.ReduceAsMap
+    ExSlop.Check.Refactor.RejectNil
+    ExSlop.Check.Refactor.SortThenReverse
+    ExSlop.Check.Refactor.StringConcatInReduce
+    ExSlop.Check.Refactor.TryRescueWithSafeAlternative
+    ExSlop.Check.Refactor.WithIdentityDo
+    ExSlop.Check.Refactor.WithIdentityElse
+    ExSlop.Check.Warning.BlanketRescue
+    ExSlop.Check.Warning.GenserverAsKvStore
+    ExSlop.Check.Warning.QueryInEnumMap
+    ExSlop.Check.Warning.RepoAllThenFilter
+    ExSlop.Check.Warning.RescueWithoutReraise
+  )
+
+  defp credo_ex_slop_block(skip) do
+    if MapSet.member?(skip, "ex_slop") do
+      ""
+    else
+      lines =
+        Enum.map(@ex_slop_checks, fn mod -> "            {#{mod}, []}" end)
+
+      "            # ex_slop — AI code-slop checks (added by ex_harness)\n" <>
+        Enum.join(lines, ",\n") <> ",\n"
+    end
   end
 
   defp add_plts_gitkeep(igniter, skip) do
@@ -257,7 +301,7 @@ defmodule Mix.Tasks.Harness.Install do
       if MapSet.member?(skip, "ex_slop") do
         ""
       else
-        "  If `.credo.exs` already existed, add `{ExSlop, []}` to its `plugins:` list.\n"
+        "  If `.credo.exs` already existed, add `ExSlop.Check.*` modules to its `checks.enabled:` list — see https://hex.pm/packages/ex_slop\n"
       end
 
     Igniter.add_notice(igniter, """
@@ -280,13 +324,14 @@ defmodule Mix.Tasks.Harness.Install do
           included: ["lib/", "test/"],
           excluded: []
         },
-        plugins: __EX_HARNESS_PLUGINS__,
+        plugins: [],
         requires: [],
         strict: true,
         parse_timeout: 5000,
         color: true,
         checks: %{
           enabled: [
+  __EX_HARNESS_EX_SLOP__
             {Credo.Check.Consistency.ExceptionNames, []},
             {Credo.Check.Consistency.LineEndings, []},
             {Credo.Check.Consistency.ParameterPatternMatching, []},
@@ -342,6 +387,6 @@ defmodule Mix.Tasks.Harness.Install do
   '''
 
   defp credo_template(skip) do
-    String.replace(@credo_template_pre, "__EX_HARNESS_PLUGINS__", credo_plugins_literal(skip))
+    String.replace(@credo_template_pre, "__EX_HARNESS_EX_SLOP__\n", credo_ex_slop_block(skip))
   end
 end

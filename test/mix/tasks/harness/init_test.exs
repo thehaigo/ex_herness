@@ -1,6 +1,8 @@
 defmodule Mix.Tasks.Harness.InitTest do
   use ExUnit.Case, async: false
 
+  alias Mix.Tasks.Harness.Init
+
   @moduletag :tmp_dir
 
   test "writes audit reports under .harness/", %{tmp_dir: tmp} do
@@ -14,7 +16,7 @@ defmodule Mix.Tasks.Harness.InitTest do
 
     File.write!(Path.join(tmp, "mix.lock"), "%{}\n")
 
-    Mix.Tasks.Harness.Init.run(["--root", tmp, "--skip", "dialyzer"])
+    Init.run(["--root", tmp, "--skip", "dialyzer"])
 
     audits = Path.wildcard(Path.join(tmp, ".harness/audit-*.md"))
     assert length(audits) == 1
@@ -35,7 +37,7 @@ defmodule Mix.Tasks.Harness.InitTest do
   test "skipping both runners still writes a report", %{tmp_dir: tmp} do
     File.write!(Path.join(tmp, "mix.lock"), "%{}\n")
 
-    Mix.Tasks.Harness.Init.run(["--root", tmp, "--skip", "dialyzer,reach"])
+    Init.run(["--root", tmp, "--skip", "dialyzer,reach"])
 
     md = File.read!(Path.join(tmp, ".harness/latest.md"))
     assert md =~ "Dialyzer"
