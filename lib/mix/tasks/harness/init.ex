@@ -129,21 +129,16 @@ defmodule Mix.Tasks.Harness.Init do
     Mix.shell().info("")
     Mix.shell().info("Summary:")
 
-    case dialyzer do
-      nil -> :ok
-      d -> Mix.shell().info("  dialyzer findings: #{length(d.findings)}")
+    if dialyzer do
+      Mix.shell().info("  dialyzer findings: #{length(dialyzer.findings)}")
     end
 
-    case reach do
-      nil ->
-        :ok
-
-      r ->
-        Mix.shell().info(
-          "  reach: #{r.scope.modules} modules, " <>
-            "#{length(r.taints)} taints, " <>
-            "#{length(r.dead_code)} dead-code candidates"
-        )
+    if reach do
+      Mix.shell().info(
+        "  reach: #{reach.scope.modules} modules, " <>
+          "#{length(reach.taints)} taints, " <>
+          "#{length(reach.dead_code)} dead-code candidates"
+      )
     end
   end
 end
