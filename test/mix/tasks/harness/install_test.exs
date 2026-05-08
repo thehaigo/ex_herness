@@ -9,10 +9,10 @@ defmodule Mix.Tasks.Harness.InstallTest do
       {:ok, igniter: igniter}
     end
 
-    test "adds all 8 deps to mix.exs", %{igniter: igniter} do
+    test "adds all 9 deps to mix.exs", %{igniter: igniter} do
       mix_exs = Rewrite.Source.get(igniter.rewrite.sources["mix.exs"], :content)
 
-      for dep <- ~w(credo dialyxir ex_dna ex_slop boundary reach makeup makeup_elixir) do
+      for dep <- ~w(credo dialyxir ex_dna ex_slop boundary reach makeup makeup_elixir makeup_js) do
         assert mix_exs =~ ":#{dep}", "missing :#{dep} in mix.exs"
       end
     end
@@ -54,11 +54,15 @@ defmodule Mix.Tasks.Harness.InstallTest do
   test "--skip excludes named deps from mix.exs and precommit" do
     igniter =
       test_project()
-      |> Igniter.compose_task("harness.install", ["--skip", "makeup,makeup_elixir,credo"])
+      |> Igniter.compose_task("harness.install", [
+        "--skip",
+        "makeup,makeup_elixir,makeup_js,credo"
+      ])
 
     mix_exs = Rewrite.Source.get(igniter.rewrite.sources["mix.exs"], :content)
     refute mix_exs =~ ":makeup,"
     refute mix_exs =~ "{:makeup_elixir"
+    refute mix_exs =~ "{:makeup_js"
     refute mix_exs =~ "{:credo"
     refute mix_exs =~ "credo --strict"
   end

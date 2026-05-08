@@ -11,7 +11,7 @@ defmodule ExHarness do
     * `ex_slop` — file naming / docstring lints
     * `boundary` — compile-time module boundary enforcement
     * `reach` — Program Dependence Graph (taint / dead code / slices)
-    * `makeup` + `makeup_elixir` — syntax highlighting for reach reports
+    * `makeup` + `makeup_elixir` + `makeup_js` — syntax highlighting for reach reports
 
   ## Usage
 

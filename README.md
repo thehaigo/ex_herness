@@ -14,7 +14,7 @@ mix deps.get
 Skip individual tools with `--skip`:
 
 ```bash
-mix harness.install --skip makeup,makeup_elixir
+mix harness.install --skip makeup,makeup_elixir,makeup_js
 ```
 
 ## Whole-codebase audit
@@ -38,7 +38,7 @@ copy) summarising dialyzer findings, reach taints, and dead code.
 | `ex_slop` | File naming / docstring lints |
 | `boundary` | Compile-time module boundary enforcement |
 | `reach` | Program Dependence Graph (taint / dead code) |
-| `makeup` + `makeup_elixir` | Syntax highlighting for reach reports |
+| `makeup` + `makeup_elixir` + `makeup_js` | Syntax highlighting for reach reports |
 
 `mix harness.install` also:
 
